@@ -134,4 +134,18 @@ describe('ItemDetailPage', () => {
       expect(updateItem).toHaveBeenCalledWith({ id: 'item-id', boxId: 'other-box-id' })
     })
   })
+
+  it('opens the AI suggestions page', async () => {
+    const user = userEvent.setup()
+
+    render(
+      <MemoryRouter>
+        <ItemDetailPage />
+      </MemoryRouter>,
+    )
+
+    await user.click(screen.getByRole('button', { name: /ai suggestions/i }))
+
+    expect(navigate).toHaveBeenCalledWith('/items/item-id/ai')
+  })
 })

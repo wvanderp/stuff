@@ -1,0 +1,159 @@
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router-dom'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { useAction, useMutation, useQuery } from 'convex/react'
+import { api } from '../../convex/_generated/api'
+import ItemAiProposalPage from './ItemAiProposalPage'
+
+const navigate = vi.fn()
+const proposeItemMetadata = vi.fn()
+const updateItem = vi.fn()
+const item = {
+  _id: 'item-id',
+  title: 'Label maker',
+  description: 'Brother label maker',
+  keywords: ['office'],
+  photoStorageIds: ['photo-1', 'photo-2', 'photo-3'],
+  photoUrls: [
+    { storageId: 'photo-1', url: 'https://example.com/photo-1.jpg' },
+    { storageId: 'photo-2', url: null },
+    { storageId: 'photo-3', url: 'https://example.com/photo-3.jpg' },
+  ],
+  heroPhotoStorageId: 'photo-1',
+  boxId: 'box-id',
+  identifiers: ['ITEM-001'],
+}
+
+vi.mock('react-router-dom', async () => {
+  const actual = await vi.importActual<typeof import('react-router-dom')>('react-router-dom')
+  return {
+    ...actual,
+    useNavigate: () => navigate,
+    useParams: () => ({ id: 'item-id' }),
+  }
+})
+
+vi.mock('convex/react', () => ({
+  useAction: vi.fn(),
+  useMutation: vi.fn(),
+  useQuery: vi.fn(),
+}))
+
+vi.mock('../../convex/_generated/api', () => ({
+  api: {
+    items: {
+      get: 'items.get',
+      update: 'items.update',
+    },
+    llm: {
+      proposeItemMetadata: 'llm.proposeItemMetadata',
+    },
+  },
+}))
+
+const mockedUseAction = vi.mocked(useAction) as unknown as {
+  mockImplementation: (implementation: (action: unknown) => unknown) => void
+}
+const mockedUseMutation = vi.mocked(useMutation) as unknown as {
+  mockImplementation: (implementation: (mutation: unknown) => unknown) => void
+}
+const mockedUseQuery = vi.mocked(useQuery) as unknown as {
+  mockImplementation: (implementation: (query: unknown) => unknown) => void
+}
+
+describe('ItemAiProposalPage', () => {
+  beforeEach(() => {
+    navigate.mockReset()
+    proposeItemMetadata.mockReset()
+    updateItem.mockReset()
+    updateItem.mockResolvedValue(null)
+    proposeItemMetadata.mockResolvedValue({
+      title: 'Brother Label Maker',
+      description: 'A compact Brother label maker for office labels.',
+      tags: ['office', 'label maker', 'brother'],
+      identifiers: ['ITEM-001', 'PT-H110'],
+    })
+    mockedUseQuery.mockImplementation((query) => {
+      if (query === api.items.get) return item
+      return undefined
+    })
+    mockedUseAction.mockImplementation((action) => {
+      if (action === api.llm.proposeItemMetadata) return proposeItemMetadata
+      return vi.fn()
+    })
+    mockedUseMutation.mockImplementation((mutation) => {
+      if (mutation === api.items.update) return updateItem
+      return vi.fn()
+    })
+  })
+
+  it('sends all available photo URLs and current item values to the AI action', async () => {
+    const user = userEvent.setup()
+
+    render(
+      <MemoryRouter>
+        <ItemAiProposalPage />
+      </MemoryRouter>,
+    )
+
+    expect(screen.getByText('2 photos will be sent.')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: /send to ai/i }))
+
+    await waitFor(() => {
+      expect(proposeItemMetadata).toHaveBeenCalledWith({
+        photoUrls: ['https://example.com/photo-1.jpg', 'https://example.com/photo-3.jpg'],
+        prompt: expect.stringContaining('title: Label maker'),
+      })
+    })
+    expect(proposeItemMetadata.mock.calls[0][0].prompt).toContain('tags: office')
+    expect(proposeItemMetadata.mock.calls[0][0].prompt).toContain('identifiers: ITEM-001')
+    expect(screen.getByText('Brother Label Maker')).toBeInTheDocument()
+    expect(screen.getByText('PT-H110')).toBeInTheDocument()
+  })
+
+  it('applies each proposed field independently', async () => {
+    const user = userEvent.setup()
+
+    render(
+      <MemoryRouter>
+        <ItemAiProposalPage />
+      </MemoryRouter>,
+    )
+
+    await user.click(screen.getByRole('button', { name: /send to ai/i }))
+
+    const titleSection = await screen.findByRole('heading', { name: 'Title' })
+    await user.click(within(titleSection.closest('section')!).getByRole('button', { name: 'Apply' }))
+
+    const tagsSection = screen.getByRole('heading', { name: 'Tags' })
+    await user.click(within(tagsSection.closest('section')!).getByRole('button', { name: 'Apply' }))
+
+    const identifiersSection = screen.getByRole('heading', { name: 'Identifiers' })
+    await user.click(within(identifiersSection.closest('section')!).getByRole('button', { name: 'Apply' }))
+
+    await waitFor(() => {
+      expect(updateItem).toHaveBeenCalledWith({ id: 'item-id', title: 'Brother Label Maker' })
+      expect(updateItem).toHaveBeenCalledWith({
+        id: 'item-id',
+        keywords: ['office', 'label maker', 'brother'],
+      })
+      expect(updateItem).toHaveBeenCalledWith({ id: 'item-id', identifiers: ['ITEM-001', 'PT-H110'] })
+    })
+  })
+
+  it('returns to the item details page', async () => {
+    const user = userEvent.setup()
+
+    render(
+      <MemoryRouter>
+        <ItemAiProposalPage />
+      </MemoryRouter>,
+    )
+
+    await user.click(screen.getByRole('button', { name: /back/i }))
+
+    expect(navigate).toHaveBeenCalledWith('/items/item-id')
+  })
+})

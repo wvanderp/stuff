@@ -1,8 +1,176 @@
 import { action } from "./_generated/server";
 import { v } from "convex/values";
+import { api } from "./_generated/api";
 
-export const generateMetadata = action({
+type ItemMetadataProposal = {
+  title: string;
+  description: string;
+  tags: string[];
+  identifiers: string[];
+};
+
+type ChatMessageContent =
+  | string
+  | Array<
+      | {
+          type: "text";
+          text: string;
+        }
+      | {
+          type: "image_url";
+          image_url: { url: string };
+        }
+    >;
+
+type OpenRouterMessage = {
+  role: "system" | "user";
+  content: ChatMessageContent;
+};
+
+type OpenRouterRequestBody = {
+  model: string;
+  messages: OpenRouterMessage[];
+  response_format: {
+    type: "json_schema";
+    json_schema: {
+      name: "item_metadata_proposal";
+      strict: true;
+      schema: {
+        type: "object";
+        properties: {
+          title: {
+            type: "string";
+            description: string;
+          };
+          description: {
+            type: "string";
+            description: string;
+          };
+          tags: {
+            type: "array";
+            description: string;
+            items: { type: "string" };
+          };
+          identifiers: {
+            type: "array";
+            description: string;
+            items: { type: "string" };
+          };
+        };
+        required: readonly ["title", "description", "tags", "identifiers"];
+        additionalProperties: false;
+      };
+    };
+  };
+  provider: {
+    require_parameters: true;
+  };
+  temperature: number;
+  max_tokens: number;
+  stream: false;
+};
+
+const stringArray = (value: unknown) =>
+  Array.isArray(value)
+    ? value.filter((entry): entry is string => typeof entry === "string")
+    : [];
+
+const JSON_SCHEMA_INSTRUCTIONS = `Return exactly one JSON object and no Markdown fences or prose.
+The JSON object must use this shape:
+{
+  "title": "string",
+  "description": "string",
+  "tags": ["string"],
+  "identifiers": ["string"]
+}
+Use empty strings or empty arrays when a field is unknown.`;
+
+const ITEM_METADATA_JSON_SCHEMA = {
+  type: "object",
+  properties: {
+    title: {
+      type: "string",
+      description: "A concise, human-readable title for the item.",
+    },
+    description: {
+      type: "string",
+      description: "A factual one or two sentence description of the visible item.",
+    },
+    tags: {
+      type: "array",
+      description: "Short lowercase tags useful for searching and grouping the item.",
+      items: { type: "string" },
+    },
+    identifiers: {
+      type: "array",
+      description: "Visible model numbers, serial numbers, SKUs, brand codes, or other identifiers.",
+      items: { type: "string" },
+    },
+  },
+  required: ["title", "description", "tags", "identifiers"],
+  additionalProperties: false,
+} as const;
+
+const parseJsonObject = (content: string) => {
+  const trimmed = content.trim();
+  const fenced = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
+  const json = fenced ? fenced[1] : trimmed;
+  return JSON.parse(json) as Record<string, unknown>;
+};
+
+const normalizeProposal = (value: Record<string, unknown>): ItemMetadataProposal => ({
+  title: typeof value.title === "string" ? value.title : "",
+  description: typeof value.description === "string" ? value.description : "",
+  tags: stringArray(value.tags ?? value.keywords),
+  identifiers: stringArray(value.identifiers),
+});
+
+export const parseItemMetadataProposal = (content: string): ItemMetadataProposal =>
+  normalizeProposal(parseJsonObject(content));
+
+export const buildOpenRouterMetadataRequest = (
+  prompt: string,
+  photoUrls: string[],
+): OpenRouterRequestBody => ({
+  model: "google/gemini-3.5-flash",
+  messages: [
+    {
+      role: "system",
+      content: JSON_SCHEMA_INSTRUCTIONS,
+    },
+    {
+      role: "user",
+      content: [
+        {
+          type: "text",
+          text: `${prompt}\n\n${JSON_SCHEMA_INSTRUCTIONS}`,
+        },
+        ...photoUrls.map((url) => ({
+          type: "image_url" as const,
+          image_url: { url },
+        })),
+      ],
+    },
+  ],
+  response_format: {
+    type: "json_schema",
+    json_schema: {
+      name: "item_metadata_proposal",
+      strict: true,
+      schema: ITEM_METADATA_JSON_SCHEMA,
+    },
+  },
+  provider: {
+    require_parameters: true,
+  },
+  temperature: 0.2,
+  max_tokens: 1000,
+  stream: false,
+});
+
+export const proposeItemMetadata = action({
   args: {
+    prompt: v.string(),
     photoUrls: v.array(v.string()),
   },
   handler: async (_ctx, args) => {
@@ -10,9 +178,6 @@ export const generateMetadata = action({
     if (!apiKey) {
       throw new Error("OPENROUTER_API_KEY environment variable not set");
     }
-
-    // Take up to 5 photos
-    const photos = args.photoUrls.slice(0, 5);
 
     const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
       method: "POST",
@@ -22,38 +187,7 @@ export const generateMetadata = action({
         "HTTP-Referer": "https://stuff-manager.app",
         "X-Title": "Stuff Manager",
       },
-      body: JSON.stringify({
-        model: "openai/gpt-4o-2025-04-01",
-        messages: [
-          {
-            role: "user",
-            content: [
-              {
-                type: "text",
-                text: `Analyze the provided images and generate metadata for this item. Return a JSON object with:
-- title: a short, descriptive title (3-6 words)
-- description: a detailed description of the item (1-2 sentences)
-- keywords: an array of searchable keywords (5-10 keywords)
-
-Focus on identifying the item type, brand, model, condition, and notable features. Make the keywords useful for searching (include categories, brands, colors, materials, etc.).
-
-Return ONLY valid JSON in this exact format:
-{
-  "title": "string",
-  "description": "string",
-  "keywords": ["string", "string", ...]
-}`,
-              },
-              ...photos.map((url) => ({
-                type: "image_url" as const,
-                image_url: { url },
-              })),
-            ],
-          },
-        ],
-        temperature: 0.7,
-        max_tokens: 500,
-      }),
+      body: JSON.stringify(buildOpenRouterMetadataRequest(args.prompt, args.photoUrls)),
     });
 
     if (!response.ok) {
@@ -63,21 +197,43 @@ Return ONLY valid JSON in this exact format:
 
     const data = await response.json();
     const content = data.choices[0]?.message?.content;
-    
+
     if (!content) {
       throw new Error("No response from LLM");
     }
 
-    // Parse the JSON response
     try {
-      const parsed = JSON.parse(content);
-      return {
-        title: parsed.title || "",
-        description: parsed.description || "",
-        keywords: parsed.keywords || [],
-      };
+      return parseItemMetadataProposal(content);
     } catch (parseError) {
       throw new Error(`Failed to parse LLM response: ${content}`, { cause: parseError });
     }
+  },
+});
+
+export const generateMetadata = action({
+  args: {
+    photoUrls: v.array(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const proposal: ItemMetadataProposal = await ctx.runAction(
+      // Kept for existing callers; new item AI uses proposeItemMetadata.
+      api.llm.proposeItemMetadata,
+      {
+        photoUrls: args.photoUrls,
+        prompt: `Analyze the provided images and generate metadata for this item. Return ONLY valid JSON:
+{
+  "title": "string",
+  "description": "string",
+  "tags": ["string"],
+  "identifiers": ["string"]
+}`,
+      },
+    );
+
+    return {
+      title: proposal.title,
+      description: proposal.description,
+      keywords: proposal.tags,
+    };
   },
 });

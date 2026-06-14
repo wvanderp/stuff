@@ -167,6 +167,13 @@ export default function ItemDetailPage() {
           displayClassName="text-gray-400"
           emptyText="No description"
         />
+        <button
+          type="button"
+          onClick={() => navigate(`/items/${item._id}/ai`)}
+          className="mt-4 w-full rounded-lg bg-blue-600 px-4 py-3 font-semibold text-white hover:bg-blue-700 sm:w-auto"
+        >
+          AI suggestions
+        </button>
       </div>
 
       {/* Box */}
