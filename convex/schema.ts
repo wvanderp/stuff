@@ -14,6 +14,7 @@ export default defineSchema({
   })
     .index("by_box", ["boxId"])
     .index("by_archived", ["archivedAt"])
+    .index("by_archived_and_title", ["archivedAt", "title"])
     .searchIndex("search_items", {
       searchField: "title",
       filterFields: ["archivedAt"],

@@ -1,5 +1,6 @@
 import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
+import { paginationOptsValidator } from "convex/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server";
 
@@ -35,6 +36,25 @@ export const list = query({
       .collect();
 
     return await Promise.all(items.map((item) => withPhotoUrls(ctx, item)));
+  },
+});
+
+// Query: Get active items that still need a title
+export const listWithoutTitle = query({
+  args: { paginationOpts: paginationOptsValidator },
+  handler: async (ctx, args) => {
+    const result = await ctx.db
+      .query("items")
+      .withIndex("by_archived_and_title", (q) =>
+        q.eq("archivedAt", null).eq("title", ""),
+      )
+      .order("desc")
+      .paginate(args.paginationOpts);
+
+    return {
+      ...result,
+      page: await Promise.all(result.page.map((item) => withPhotoUrls(ctx, item))),
+    };
   },
 });
 
@@ -123,6 +143,10 @@ export const update = mutation({
   },
   handler: async (ctx, args) => {
     const { id, ...updates } = args;
+    if (updates.title !== undefined) {
+      updates.title = updates.title.trim();
+    }
+
     await ctx.db.patch(id, updates);
   },
 });

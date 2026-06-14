@@ -94,4 +94,20 @@ describe('HomePage', () => {
 
     expect(screen.getByRole('link', { name: /bulk mode/i })).toHaveAttribute('href', '/items/bulk')
   })
+
+  it('shows Untitled items inside the account menu', async () => {
+    const user = userEvent.setup()
+
+    render(
+      <MemoryRouter>
+        <HomePage />
+      </MemoryRouter>,
+    )
+
+    expect(screen.queryByRole('link', { name: /untitled items/i })).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: /open account menu/i }))
+
+    expect(screen.getByRole('link', { name: /untitled items/i })).toHaveAttribute('href', '/items/untitled')
+  })
 })

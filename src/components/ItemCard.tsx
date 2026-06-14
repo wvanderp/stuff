@@ -14,6 +14,7 @@ interface ItemCardProps {
 
 export default function ItemCard({ item }: ItemCardProps) {
   const box = useQuery(api.boxes.get, { id: item.boxId })
+  const title = item.title.trim() || 'Untitled item'
   
   return (
     <Link
@@ -25,7 +26,7 @@ export default function ItemCard({ item }: ItemCardProps) {
         <div className="aspect-square bg-gray-800">
           <img 
             src={item.heroPhotoUrl}
-            alt={item.title}
+            alt={title}
             className="w-full h-full object-cover"
           />
         </div>
@@ -33,7 +34,7 @@ export default function ItemCard({ item }: ItemCardProps) {
       
       {/* Content */}
       <div className="p-4">
-        <h3 className="font-semibold mb-2 line-clamp-2">{item.title}</h3>
+        <h3 className="font-semibold mb-2 line-clamp-2">{title}</h3>
         {box && (
           <div className="text-sm text-gray-400">
             📦 {box.name}

@@ -86,6 +86,13 @@ export default function HomePage() {
                 >
                   Bulk mode
                 </Link>
+                <Link
+                  to="/items/untitled"
+                  onClick={() => setShowMenu(false)}
+                  className="block w-full rounded-md px-3 py-2 text-left text-sm font-medium text-gray-100 hover:bg-gray-800"
+                >
+                  Untitled items
+                </Link>
                 <button
                   type="button"
                   onClick={async () => {
