@@ -1,9 +1,10 @@
 import { useParams, useNavigate } from 'react-router-dom'
-import { useQuery } from 'convex/react'
+import { useMutation, useQuery } from 'convex/react'
 import { api } from '../../convex/_generated/api'
 import type { Id } from '../../convex/_generated/dataModel'
 import { QRCodeSVG } from 'qrcode.react'
 import ItemCard from '../components/ItemCard'
+import EditableText from '../components/EditableText'
 
 export default function BoxDetailPage() {
   const { id } = useParams<{ id: string }>()
@@ -11,6 +12,7 @@ export default function BoxDetailPage() {
   
   const box = useQuery(api.boxes.get, id ? { id: id as Id<'boxes'> } : 'skip')
   const items = useQuery(api.boxes.getItems, id ? { boxId: id as Id<'boxes'> } : 'skip')
+  const updateBox = useMutation(api.boxes.update)
 
   if (box === undefined || items === undefined) {
     return (
@@ -45,8 +47,26 @@ export default function BoxDetailPage() {
 
       {/* Box Info */}
       <div className="bg-gray-900 rounded-lg p-6 mb-6">
-        <h1 className="text-3xl font-bold mb-2">{box.name}</h1>
-        {box.description && <p className="text-gray-400 mb-4">{box.description}</p>}
+        <h1 className="mb-2">
+          <EditableText
+            label="Name"
+            value={box.name}
+            required
+            onSave={(name) => updateBox({ id: box._id, name })}
+            displayClassName="text-3xl font-bold"
+            className="text-3xl font-bold"
+          />
+        </h1>
+        <div className="mb-4">
+          <EditableText
+            label="Description"
+            value={box.description}
+            multiline
+            onSave={(description) => updateBox({ id: box._id, description })}
+            displayClassName="text-gray-400"
+            emptyText="No description"
+          />
+        </div>
 
         {box.photoUrl && (
           <div className="aspect-video bg-gray-800 rounded-lg overflow-hidden mb-4">
@@ -62,7 +82,19 @@ export default function BoxDetailPage() {
         <div className="bg-white p-4 rounded-lg inline-block">
           <QRCodeSVG value={box.identifier} size={200} />
         </div>
-        <p className="text-sm text-gray-500 mt-2">Box ID: {box.identifier}</p>
+        <div className="mt-2 text-sm text-gray-500">
+          <span>Box ID: </span>
+          <span className="inline-block min-w-0 align-top text-gray-300">
+            <EditableText
+              label="Box ID"
+              value={box.identifier}
+              required
+              onSave={(identifier) => updateBox({ id: box._id, identifier })}
+              displayClassName="font-mono"
+              className="text-sm font-mono"
+            />
+          </span>
+        </div>
       </div>
 
       {/* Items in Box */}

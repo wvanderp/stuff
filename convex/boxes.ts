@@ -147,9 +147,29 @@ export const update = mutation({
     name: v.optional(v.string()),
     description: v.optional(v.string()),
     photoStorageId: v.optional(v.union(v.string(), v.null())),
+    identifier: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     const { id, ...updates } = args;
+
+    if (updates.identifier !== undefined) {
+      const identifier = updates.identifier.trim();
+      if (!identifier) {
+        throw new Error("Box identifier is required");
+      }
+
+      const existingBox = await ctx.db
+        .query("boxes")
+        .withIndex("by_identifier", (q) => q.eq("identifier", identifier))
+        .first();
+
+      if (existingBox !== null && existingBox._id !== id) {
+        throw new Error(`Box with identifier ${identifier} already exists`);
+      }
+
+      updates.identifier = identifier;
+    }
+
     await ctx.db.patch(id, updates);
   },
 });

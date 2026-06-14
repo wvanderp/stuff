@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useMutation } from 'convex/react'
 import { api } from '../../convex/_generated/api'
 import type { Id } from '../../convex/_generated/dataModel'
+import EditableText from './EditableText'
 
 interface NotesListProps {
   itemId: Id<'items'>
@@ -18,6 +19,7 @@ export default function NotesList({ itemId, notes }: NotesListProps) {
   const [noteText, setNoteText] = useState('')
   const createNote = useMutation(api.notes.create)
   const deleteNote = useMutation(api.notes.remove)
+  const updateNote = useMutation(api.notes.update)
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -85,7 +87,13 @@ export default function NotesList({ itemId, notes }: NotesListProps) {
                   </svg>
                 </button>
               </div>
-              <p className="text-gray-200">{note.text}</p>
+              <EditableText
+                label="Note"
+                value={note.text}
+                multiline
+                onSave={(text) => updateNote({ id: note._id, text })}
+                displayClassName="text-gray-200"
+              />
             </div>
           ))}
         </div>
