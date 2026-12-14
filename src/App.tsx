@@ -2,6 +2,7 @@ import { BrowserRouter, Routes, Route } from 'react-router-dom'
 import HomePage from './pages/HomePage'
 import ItemDetailPage from './pages/ItemDetailPage'
 import BoxDetailPage from './pages/BoxDetailPage'
+import BoxesPage from './pages/BoxesPage'
 import CreateBoxPage from './pages/CreateBoxPage'
 import CreateItemPage from './pages/CreateItemPage'
 import BulkCreateItemsPage from './pages/BulkCreateItemsPage'
@@ -15,6 +16,7 @@ function App() {
       <PasskeyAuthGate>
         <Routes>
           <Route path="/" element={<HomePage />} />
+          <Route path="/boxes" element={<BoxesPage />} />
           <Route path="/boxes/new" element={<CreateBoxPage />} />
           <Route path="/items/new" element={<CreateItemPage />} />
           <Route path="/items/bulk" element={<BulkCreateItemsPage />} />

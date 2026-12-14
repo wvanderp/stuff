@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { useState, type ComponentProps } from 'react'
 import { useQuery } from 'convex/react'
 import { Link } from 'react-router-dom'
 import { api } from '../../convex/_generated/api'
+import BoxCard from '../components/BoxCard'
 import ItemCard from '../components/ItemCard'
 import Scanner from '../components/Scanner'
 import { useAuthActions } from '../components/authActions'
@@ -12,13 +13,13 @@ export default function HomePage() {
   const [showMenu, setShowMenu] = useState(false)
   const { logout } = useAuthActions()
   
-  const items = useQuery(api.items.list)
+  const trimmedQuery = searchQuery.trim()
+  const isSearching = trimmedQuery !== ''
+  const recent = useQuery(api.items.listRecent, isSearching ? 'skip' : {})
   const searchResults = useQuery(
-    api.items.search,
-    searchQuery ? { query: searchQuery } : 'skip'
+    api.search.everything,
+    isSearching ? { query: trimmedQuery } : 'skip'
   )
-
-  const displayItems = searchQuery && searchResults ? searchResults : (items || [])
 
   return (
     <div className="max-w-7xl mx-auto px-4 py-6">
@@ -80,6 +81,13 @@ export default function HomePage() {
             {showMenu && (
               <div className="absolute right-0 z-20 mt-2 w-40 rounded-lg border border-gray-700 bg-gray-900 p-1 shadow-xl shadow-black/30">
                 <Link
+                  to="/boxes"
+                  onClick={() => setShowMenu(false)}
+                  className="block w-full rounded-md px-3 py-2 text-left text-sm font-medium text-gray-100 hover:bg-gray-800"
+                >
+                  All boxes
+                </Link>
+                <Link
                   to="/items/bulk"
                   onClick={() => setShowMenu(false)}
                   className="block w-full rounded-md px-3 py-2 text-left text-sm font-medium text-gray-100 hover:bg-gray-800"
@@ -113,30 +121,65 @@ export default function HomePage() {
       <div className="mb-6">
         <input
           type="text"
-          placeholder="Search items..."
+          placeholder="Search items and boxes..."
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
           className="w-full px-4 py-3 bg-gray-900 border border-gray-700 rounded-lg text-gray-100 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-600"
         />
       </div>
 
-      {/* Items Grid */}
-      {items === undefined ? (
+      {isSearching ? (
+        searchResults === undefined ? (
+          <div className="text-center py-12 text-gray-500">Searching...</div>
+        ) : searchResults.boxes.length === 0 && searchResults.items.length === 0 ? (
+          <div className="text-center py-12 text-gray-500">Nothing found</div>
+        ) : (
+          <>
+            {searchResults.boxes.length > 0 && (
+              <section className="mb-6">
+                <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-gray-500">Boxes</h2>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {searchResults.boxes.map((box) => (
+                    <BoxCard key={box._id} box={box} />
+                  ))}
+                </div>
+              </section>
+            )}
+            {searchResults.items.length > 0 && (
+              <section>
+                <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-gray-500">Items</h2>
+                <ItemGrid items={searchResults.items} />
+              </section>
+            )}
+          </>
+        )
+      ) : recent === undefined ? (
         <div className="text-center py-12 text-gray-500">Loading...</div>
-      ) : displayItems.length === 0 ? (
-        <div className="text-center py-12 text-gray-500">
-          {searchQuery ? 'No items found' : 'No items yet. Start by scanning or adding items!'}
-        </div>
+      ) : recent.items.length === 0 ? (
+        <div className="text-center py-12 text-gray-500">No items yet. Start by scanning or adding items!</div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {displayItems.map((item) => (
-            <ItemCard key={item._id} item={item} />
-          ))}
-        </div>
+        <>
+          <ItemGrid items={recent.items} />
+          {recent.hasMore && (
+            <p className="mt-6 text-center text-sm text-gray-500">
+              Showing the {recent.items.length} most recent items. Search to find the rest.
+            </p>
+          )}
+        </>
       )}
 
       {/* Scanner Overlay */}
       {showScanner && <Scanner onClose={() => setShowScanner(false)} />}
+    </div>
+  )
+}
+
+function ItemGrid({ items }: { items: ComponentProps<typeof ItemCard>['item'][] }) {
+  return (
+    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+      {items.map((item) => (
+        <ItemCard key={item._id} item={item} />
+      ))}
     </div>
   )
 }

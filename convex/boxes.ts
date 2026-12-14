@@ -1,43 +1,19 @@
 import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
-import type { Doc, Id } from "./_generated/dataModel";
-import type { QueryCtx } from "./_generated/server";
+import { withBoxPhotoUrl, withItemPhotoUrls } from "./model/photos";
 
-async function getStorageUrl(ctx: QueryCtx, storageId: string | null) {
-  if (storageId === null) {
-    return null;
-  }
+// Upper bound for the box list; a personal inventory stays far below this.
+export const MAX_BOXES = 1000;
 
-  return await ctx.storage.getUrl(storageId as Id<"_storage">);
-}
-
-async function withPhotoUrl(ctx: QueryCtx, box: Doc<"boxes">) {
-  return {
-    ...box,
-    photoUrl: await getStorageUrl(ctx, box.photoStorageId),
-  };
-}
-
-async function withItemPhotoUrls(ctx: QueryCtx, item: Doc<"items">) {
-  const photoUrls = await Promise.all(
-    item.photoStorageIds.map(async (storageId) => ({
-      storageId,
-      url: await getStorageUrl(ctx, storageId),
-    })),
-  );
-
-  return {
-    ...item,
-    heroPhotoUrl: await getStorageUrl(ctx, item.heroPhotoStorageId),
-    photoUrls,
-  };
-}
-
-// Query: Get all boxes
+// Query: Get all boxes, sorted by name
 export const list = query({
+  args: {},
   handler: async (ctx) => {
-    const boxes = await ctx.db.query("boxes").collect();
-    return await Promise.all(boxes.map((box) => withPhotoUrl(ctx, box)));
+    const boxes = await ctx.db
+      .query("boxes")
+      .withIndex("by_name")
+      .take(MAX_BOXES);
+    return await Promise.all(boxes.map((box) => withBoxPhotoUrl(ctx, box)));
   },
 });
 
@@ -46,7 +22,7 @@ export const get = query({
   args: { id: v.id("boxes") },
   handler: async (ctx, args) => {
     const box = await ctx.db.get(args.id);
-    return box === null ? null : await withPhotoUrl(ctx, box);
+    return box === null ? null : await withBoxPhotoUrl(ctx, box);
   },
 });
 
@@ -59,7 +35,7 @@ export const getByIdentifier = query({
       .withIndex("by_identifier", (q) => q.eq("identifier", args.identifier))
       .first();
 
-    return box === null ? null : await withPhotoUrl(ctx, box);
+    return box === null ? null : await withBoxPhotoUrl(ctx, box);
   },
 });
 
@@ -76,7 +52,7 @@ export const getByScannedValue = query({
     if (normalizedId !== null) {
       const boxById = await ctx.db.get(normalizedId);
       if (boxById !== null) {
-        return await withPhotoUrl(ctx, boxById);
+        return await withBoxPhotoUrl(ctx, boxById);
       }
     }
 
@@ -86,7 +62,7 @@ export const getByScannedValue = query({
       .first();
 
     if (boxByIdentifier !== null) {
-      return await withPhotoUrl(ctx, boxByIdentifier);
+      return await withBoxPhotoUrl(ctx, boxByIdentifier);
     }
 
     const boxByName = await ctx.db
@@ -94,7 +70,7 @@ export const getByScannedValue = query({
       .withIndex("by_name", (q) => q.eq("name", code))
       .first();
 
-    return boxByName === null ? null : await withPhotoUrl(ctx, boxByName);
+    return boxByName === null ? null : await withBoxPhotoUrl(ctx, boxByName);
   },
 });
 
@@ -104,8 +80,9 @@ export const getItems = query({
   handler: async (ctx, args) => {
     const items = await ctx.db
       .query("items")
-      .withIndex("by_box", (q) => q.eq("boxId", args.boxId))
-      .filter((q) => q.eq(q.field("archivedAt"), null))
+      .withIndex("by_box_and_archived", (q) =>
+        q.eq("boxId", args.boxId).eq("archivedAt", null),
+      )
       .collect();
 
     return await Promise.all(items.map((item) => withItemPhotoUrls(ctx, item)));
@@ -181,8 +158,9 @@ export const remove = mutation({
     // Check if box has items
     const items = await ctx.db
       .query("items")
-      .withIndex("by_box", (q) => q.eq("boxId", args.id))
-      .filter((q) => q.eq(q.field("archivedAt"), null))
+      .withIndex("by_box_and_archived", (q) =>
+        q.eq("boxId", args.id).eq("archivedAt", null),
+      )
       .first();
     
     if (items) {

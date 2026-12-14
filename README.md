@@ -6,7 +6,8 @@ A mobile-first web app to manage personal inventory using QR/barcode scanning an
 
 - 📱 Mobile-first responsive design
 - 📦 Box-based item organization
-- 🔍 Full-text search across items
+- 🔍 Full-text search across items and boxes (a matching box also returns everything inside it)
+- 🗂️ Box overview with one-tap copy of box identifiers
 - 📸 Photo management with hero image selection
 - 🤖 AI-powered metadata generation (OpenRouter GPT-4o)
 - 📷 QR code and barcode scanning

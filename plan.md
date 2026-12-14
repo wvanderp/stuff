@@ -15,8 +15,8 @@ Single-user, no login required (security through obscurity). Items live in flat 
 ### 1. Items List (Home `/`)
 
 - **Top bar**: button to open the barcode/QR scanner overlay
-- **Search box**: Convex full-text search across title, description, and keywords
-- **Item grid / list**: cards showing:
+- **Search box**: Convex full-text search on item titles and box names; a matching box is shown itself and all of its items count as results
+- **Item grid / list** (100 most recent items; search finds the rest): cards showing:
   - Hero photo (user-selected, defaults to first uploaded photo)
   - Title
   - Box name (readable, prominent)
@@ -32,6 +32,10 @@ Single-user, no login required (security through obscurity). Items live in flat 
 - Identifiers list (all scanned/entered barcodes and QR codes for this item)
 - Box assignment (which box it is in, tappable → Box Details)
 - Actions: edit, **soft-delete** (archive), move to different box (scan target box QR or pick from list), add note, add photo, **Generate with AI** button (sends up to 5 photos to LLM)
+
+### Boxes overview (`/boxes`)
+
+- All boxes sorted by name, each with its identifier and a copy button (reachable from the home menu)
 
 ### 3. Box Details (`/boxes/:id`)
 
@@ -224,3 +228,4 @@ src/
 - Bulk import via CSV
 - Printing box labels (QR code PDF export)
 - Archive/restore UI for soft-deleted items
+- *(Optional)* Rescan option: a "scan again" action to re-run the scanner on an item or box (e.g. to add or replace a barcode or QR identifier) without leaving the page

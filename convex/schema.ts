@@ -12,7 +12,7 @@ export default defineSchema({
     identifiers: v.array(v.string()),
     archivedAt: v.union(v.number(), v.null()),
   })
-    .index("by_box", ["boxId"])
+    .index("by_box_and_archived", ["boxId", "archivedAt"])
     .index("by_archived", ["archivedAt"])
     .index("by_archived_and_title", ["archivedAt", "title"])
     .searchIndex("search_items", {
@@ -27,7 +27,10 @@ export default defineSchema({
     identifier: v.string(),
   })
     .index("by_identifier", ["identifier"])
-    .index("by_name", ["name"]),
+    .index("by_name", ["name"])
+    .searchIndex("search_boxes", {
+      searchField: "name",
+    }),
 
   notes: defineTable({
     itemId: v.id("items"),

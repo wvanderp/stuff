@@ -23,8 +23,10 @@ vi.mock('../components/authActions', () => ({
 vi.mock('../../convex/_generated/api', () => ({
   api: {
     items: {
-      list: 'items.list',
-      search: 'items.search',
+      listRecent: 'items.listRecent',
+    },
+    search: {
+      everything: 'search.everything',
     },
   },
 }))
@@ -33,19 +35,42 @@ vi.mock('../components/Scanner', () => ({
   default: () => <div>Scanner</div>,
 }))
 
+vi.mock('../components/BoxCard', () => ({
+  default: ({ box }: { box: { name: string; identifier: string } }) => (
+    <div>
+      {box.name} {box.identifier}
+    </div>
+  ),
+}))
+
 vi.mock('../components/ItemCard', () => ({
   default: ({ item }: { item: { title: string } }) => <div>{item.title}</div>,
 }))
 
 const mockedUseQuery = vi.mocked(useQuery) as unknown as {
-  mockImplementation: (implementation: (query: unknown) => unknown) => void
+  mockImplementation: (implementation: (query: unknown, args?: unknown) => unknown) => void
 }
+
+function renderHomePage() {
+  return render(
+    <MemoryRouter>
+      <HomePage />
+    </MemoryRouter>,
+  )
+}
+
+const item = (id: string, title: string) => ({
+  _id: id,
+  title,
+  heroPhotoUrl: null,
+  boxId: 'box-1',
+})
 
 describe('HomePage', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mockedUseQuery.mockImplementation((query) => {
-      if (query === api.items.list) return []
+      if (query === api.items.listRecent) return { items: [], hasMore: false }
       return undefined
     })
   })
@@ -109,5 +134,110 @@ describe('HomePage', () => {
     await user.click(screen.getByRole('button', { name: /open account menu/i }))
 
     expect(screen.getByRole('link', { name: /untitled items/i })).toHaveAttribute('href', '/items/untitled')
+  })
+
+  it('shows recent items without a limit notice when everything fits', () => {
+    mockedUseQuery.mockImplementation((query) => {
+      if (query === api.items.listRecent) return { items: [item('i1', 'Hammer')], hasMore: false }
+      return undefined
+    })
+
+    renderHomePage()
+
+    expect(screen.getByText('Hammer')).toBeInTheDocument()
+    expect(screen.queryByText(/most recent items/i)).not.toBeInTheDocument()
+  })
+
+  it('tells the user the list is limited when more items exist', () => {
+    mockedUseQuery.mockImplementation((query) => {
+      if (query === api.items.listRecent) return { items: [item('i1', 'Hammer')], hasMore: true }
+      return undefined
+    })
+
+    renderHomePage()
+
+    expect(screen.getByText(/showing the 1 most recent items/i)).toBeInTheDocument()
+  })
+
+  it('shows a loading state and an empty state for the recent items', () => {
+    mockedUseQuery.mockImplementation(() => undefined)
+    const { unmount } = renderHomePage()
+    expect(screen.getByText('Loading...')).toBeInTheDocument()
+    unmount()
+
+    mockedUseQuery.mockImplementation((query) =>
+      query === api.items.listRecent ? { items: [], hasMore: false } : undefined,
+    )
+    renderHomePage()
+    expect(screen.getByText(/no items yet/i)).toBeInTheDocument()
+  })
+
+  it('searches boxes and items together and shows both', async () => {
+    const user = userEvent.setup()
+    mockedUseQuery.mockImplementation((query, args) => {
+      if (query === api.items.listRecent) return { items: [], hasMore: false }
+      if (query === api.search.everything && args !== 'skip') {
+        return {
+          boxes: [{ _id: 'box-1', name: 'Garage', description: '', identifier: 'BOX-1' }],
+          items: [item('i1', 'Hammer')],
+        }
+      }
+      return undefined
+    })
+
+    renderHomePage()
+    await user.type(screen.getByPlaceholderText(/search items and boxes/i), ' garage ')
+
+    expect(mockedUseQuery).toHaveBeenLastCalledWith(api.search.everything, { query: 'garage' })
+    expect(mockedUseQuery).toHaveBeenCalledWith(api.items.listRecent, 'skip')
+    expect(screen.getByRole('heading', { name: 'Boxes' })).toBeInTheDocument()
+    expect(screen.getByText('Garage BOX-1')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Items' })).toBeInTheDocument()
+    expect(screen.getByText('Hammer')).toBeInTheDocument()
+  })
+
+  it('omits empty result sections', async () => {
+    const user = userEvent.setup()
+    mockedUseQuery.mockImplementation((query, args) => {
+      if (query === api.search.everything && args !== 'skip') {
+        return { boxes: [], items: [item('i1', 'Hammer')] }
+      }
+      return undefined
+    })
+
+    renderHomePage()
+    await user.type(screen.getByPlaceholderText(/search/i), 'hammer')
+
+    expect(screen.queryByRole('heading', { name: 'Boxes' })).not.toBeInTheDocument()
+    expect(screen.getByText('Hammer')).toBeInTheDocument()
+  })
+
+  it('shows searching and nothing-found states', async () => {
+    const user = userEvent.setup()
+    let searchResult: unknown = undefined
+    mockedUseQuery.mockImplementation((query, args) =>
+      query === api.search.everything && args !== 'skip' ? searchResult : undefined,
+    )
+
+    const { rerender } = renderHomePage()
+    await user.type(screen.getByPlaceholderText(/search/i), 'xyz')
+    expect(screen.getByText('Searching...')).toBeInTheDocument()
+
+    searchResult = { boxes: [], items: [] }
+    rerender(
+      <MemoryRouter>
+        <HomePage />
+      </MemoryRouter>,
+    )
+    expect(screen.getByText('Nothing found')).toBeInTheDocument()
+  })
+
+  it('links to the box overview from the account menu', async () => {
+    const user = userEvent.setup()
+    renderHomePage()
+
+    await user.click(screen.getByRole('button', { name: /open account menu/i }))
+
+    expect(screen.getByRole('link', { name: /all boxes/i })).toHaveAttribute('href', '/boxes')
   })
 })

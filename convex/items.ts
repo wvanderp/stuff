@@ -1,41 +1,29 @@
 import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
 import { paginationOptsValidator } from "convex/server";
-import type { Doc, Id } from "./_generated/dataModel";
-import type { QueryCtx } from "./_generated/server";
+import { withItemPhotoUrls } from "./model/photos";
 
-async function getStorageUrl(ctx: QueryCtx, storageId: string | null) {
-  if (storageId === null) {
-    return null;
-  }
+// The home page shows only the most recent items; search finds the rest.
+export const RECENT_ITEMS_LIMIT = 100;
 
-  return await ctx.storage.getUrl(storageId as Id<"_storage">);
-}
-
-async function withPhotoUrls(ctx: QueryCtx, item: Doc<"items">) {
-  const photoUrls = await Promise.all(
-    item.photoStorageIds.map(async (storageId) => ({
-      storageId,
-      url: await getStorageUrl(ctx, storageId),
-    })),
-  );
-
-  return {
-    ...item,
-    heroPhotoUrl: await getStorageUrl(ctx, item.heroPhotoStorageId),
-    photoUrls,
-  };
-}
-
-// Query: Get all active (non-archived) items
-export const list = query({
+// Query: Get the most recently created active (non-archived) items
+export const listRecent = query({
+  args: {},
   handler: async (ctx) => {
     const items = await ctx.db
       .query("items")
       .withIndex("by_archived", (q) => q.eq("archivedAt", null))
-      .collect();
+      .order("desc")
+      .take(RECENT_ITEMS_LIMIT + 1);
 
-    return await Promise.all(items.map((item) => withPhotoUrls(ctx, item)));
+    return {
+      items: await Promise.all(
+        items
+          .slice(0, RECENT_ITEMS_LIMIT)
+          .map((item) => withItemPhotoUrls(ctx, item)),
+      ),
+      hasMore: items.length > RECENT_ITEMS_LIMIT,
+    };
   },
 });
 
@@ -53,24 +41,8 @@ export const listWithoutTitle = query({
 
     return {
       ...result,
-      page: await Promise.all(result.page.map((item) => withPhotoUrls(ctx, item))),
+      page: await Promise.all(result.page.map((item) => withItemPhotoUrls(ctx, item))),
     };
-  },
-});
-
-// Query: Search items by text
-export const search = query({
-  args: { query: v.string() },
-  handler: async (ctx, args) => {
-    const items = await ctx.db
-      .query("items")
-      .withSearchIndex("search_items", (q) => 
-        q.search("title", args.query)
-      )
-      .filter((q) => q.eq(q.field("archivedAt"), null))
-      .collect();
-
-    return await Promise.all(items.map((item) => withPhotoUrls(ctx, item)));
   },
 });
 
@@ -79,7 +51,7 @@ export const get = query({
   args: { id: v.id("items") },
   handler: async (ctx, args) => {
     const item = await ctx.db.get(args.id);
-    return item === null ? null : await withPhotoUrls(ctx, item);
+    return item === null ? null : await withItemPhotoUrls(ctx, item);
   },
 });
 
@@ -92,7 +64,7 @@ export const getByIdentifier = query({
       .collect();
 
     const item = items.find((item) => item.identifiers.includes(args.identifier));
-    return item === undefined ? null : await withPhotoUrls(ctx, item);
+    return item === undefined ? null : await withItemPhotoUrls(ctx, item);
   },
 });
 
