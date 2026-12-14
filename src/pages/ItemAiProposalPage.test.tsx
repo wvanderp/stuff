@@ -13,7 +13,7 @@ const item = {
   _id: 'item-id',
   title: 'Label maker',
   description: 'Brother label maker',
-  keywords: ['office'],
+  keywords: ['office', 'thermal labels'],
   photoStorageIds: ['photo-1', 'photo-2', 'photo-3'],
   photoUrls: [
     { storageId: 'photo-1', url: 'https://example.com/photo-1.jpg' },
@@ -22,7 +22,7 @@ const item = {
   ],
   heroPhotoStorageId: 'photo-1',
   boxId: 'box-id',
-  identifiers: ['ITEM-001'],
+  identifiers: ['ITEM-001', 'ARCHIVE-42'],
 }
 
 vi.mock('react-router-dom', async () => {
@@ -107,8 +107,8 @@ describe('ItemAiProposalPage', () => {
         prompt: expect.stringContaining('title: Label maker'),
       })
     })
-    expect(proposeItemMetadata.mock.calls[0][0].prompt).toContain('tags: office')
-    expect(proposeItemMetadata.mock.calls[0][0].prompt).toContain('identifiers: ITEM-001')
+    expect(proposeItemMetadata.mock.calls[0][0].prompt).toContain('tags: office, thermal labels')
+    expect(proposeItemMetadata.mock.calls[0][0].prompt).toContain('identifiers: ITEM-001, ARCHIVE-42')
     expect(screen.getByText('Brother Label Maker')).toBeInTheDocument()
     expect(screen.getByText('PT-H110')).toBeInTheDocument()
   })
@@ -137,9 +137,9 @@ describe('ItemAiProposalPage', () => {
       expect(updateItem).toHaveBeenCalledWith({ id: 'item-id', title: 'Brother Label Maker' })
       expect(updateItem).toHaveBeenCalledWith({
         id: 'item-id',
-        keywords: ['office', 'label maker', 'brother'],
+        keywords: ['office', 'thermal labels', 'label maker', 'brother'],
       })
-      expect(updateItem).toHaveBeenCalledWith({ id: 'item-id', identifiers: ['ITEM-001', 'PT-H110'] })
+      expect(updateItem).toHaveBeenCalledWith({ id: 'item-id', identifiers: ['ITEM-001', 'ARCHIVE-42', 'PT-H110'] })
     })
   })
 

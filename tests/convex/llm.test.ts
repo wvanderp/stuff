@@ -1,7 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   buildOpenRouterMetadataRequest,
   parseItemMetadataProposal,
+  requestItemMetadataProposal,
 } from "../../convex/llm";
 
 describe("parseItemMetadataProposal", () => {
@@ -92,5 +93,95 @@ describe("buildOpenRouterMetadataRequest", () => {
         },
       ],
     });
+  });
+});
+
+describe("requestItemMetadataProposal", () => {
+  it("retries truncated JSON responses with a larger token budget", async () => {
+    const fetchImpl = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            choices: [
+              {
+                finish_reason: "length",
+                message: {
+                  content: `{
+  "title": "IKEA TRADFRI Wireless Dimmer",
+  "description": "A smart wireless dimmer switch`,
+                },
+              },
+            ],
+          }),
+          { status: 200 },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            choices: [
+              {
+                finish_reason: "stop",
+                message: {
+                  content: JSON.stringify({
+                    title: "IKEA TRADFRI Wireless Dimmer",
+                    description: "A smart wireless dimmer switch.",
+                    tags: ["ikea", "tradfri", "smart home"],
+                    identifiers: ["704.085.95"],
+                  }),
+                },
+              },
+            ],
+          }),
+          { status: 200 },
+        ),
+      );
+
+    await expect(
+      requestItemMetadataProposal({
+        apiKey: "test-key",
+        prompt: "Describe this item",
+        photoUrls: ["https://example.com/photo.jpg"],
+        fetchImpl,
+      }),
+    ).resolves.toEqual({
+      title: "IKEA TRADFRI Wireless Dimmer",
+      description: "A smart wireless dimmer switch.",
+      tags: ["ikea", "tradfri", "smart home"],
+      identifiers: ["704.085.95"],
+    });
+
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    const firstRequest = JSON.parse(fetchImpl.mock.calls[0][1]?.body as string);
+    const secondRequest = JSON.parse(fetchImpl.mock.calls[1][1]?.body as string);
+    expect(secondRequest.max_tokens).toBeGreaterThan(firstRequest.max_tokens);
+  });
+
+  it("surfaces the final finish reason when all JSON parse attempts fail", async () => {
+    const fetchImpl = vi.fn<typeof fetch>().mockImplementation(async () =>
+      new Response(
+        JSON.stringify({
+          choices: [
+            {
+              finish_reason: "length",
+              message: { content: '{"title": "Incomplete' },
+            },
+          ],
+        }),
+        { status: 200 },
+      ),
+    );
+
+    await expect(
+      requestItemMetadataProposal({
+        apiKey: "test-key",
+        prompt: "Describe this item",
+        photoUrls: [],
+        fetchImpl,
+      }),
+    ).rejects.toThrow("finish_reason: length");
+
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
   });
 });

@@ -15,6 +15,21 @@ type ProposalField = 'title' | 'description' | 'tags' | 'identifiers'
 
 const formatList = (values: string[]) => (values.length === 0 ? 'None' : values.join(', '))
 
+const appendUniqueListValues = (current: string[], proposed: string[]) => {
+  const values = current.map((entry) => entry.trim()).filter(Boolean)
+  const seen = new Set(values)
+
+  for (const entry of proposed) {
+    const value = entry.trim()
+    if (value && !seen.has(value)) {
+      values.push(value)
+      seen.add(value)
+    }
+  }
+
+  return values
+}
+
 const buildPrompt = ({
   title,
   description,
@@ -160,8 +175,10 @@ export default function ItemAiProposalPage() {
 
     const updates =
       field === 'tags'
-        ? { keywords: proposal.tags }
-        : { [field]: proposal[field] }
+        ? { keywords: appendUniqueListValues(item.keywords, proposal.tags) }
+        : field === 'identifiers'
+          ? { identifiers: appendUniqueListValues(item.identifiers, proposal.identifiers) }
+          : { [field]: proposal[field] }
 
     await updateItem({ id: item._id, ...updates })
     setAppliedFields((current) => new Set(current).add(field))

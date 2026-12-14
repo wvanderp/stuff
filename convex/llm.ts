@@ -70,6 +70,22 @@ type OpenRouterRequestBody = {
   stream: false;
 };
 
+type OpenRouterChoice = {
+  finish_reason?: string | null;
+  message?: {
+    content?:
+      | string
+      | Array<{
+          type?: string;
+          text?: string;
+        }>;
+  };
+};
+
+type OpenRouterResponseBody = {
+  choices?: OpenRouterChoice[];
+};
+
 const stringArray = (value: unknown) =>
   Array.isArray(value)
     ? value.filter((entry): entry is string => typeof entry === "string")
@@ -111,6 +127,8 @@ const ITEM_METADATA_JSON_SCHEMA = {
   additionalProperties: false,
 } as const;
 
+const METADATA_REQUEST_TOKEN_BUDGETS = [2000, 4000] as const;
+
 const parseJsonObject = (content: string) => {
   const trimmed = content.trim();
   const fenced = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
@@ -131,6 +149,7 @@ export const parseItemMetadataProposal = (content: string): ItemMetadataProposal
 export const buildOpenRouterMetadataRequest = (
   prompt: string,
   photoUrls: string[],
+  maxTokens: number = METADATA_REQUEST_TOKEN_BUDGETS[0],
 ): OpenRouterRequestBody => ({
   model: "google/gemini-3.5-flash",
   messages: [
@@ -164,9 +183,82 @@ export const buildOpenRouterMetadataRequest = (
     require_parameters: true,
   },
   temperature: 0.2,
-  max_tokens: 1000,
+  max_tokens: maxTokens,
   stream: false,
 });
+
+const getOpenRouterMessageContent = (choice: OpenRouterChoice | undefined) => {
+  const content = choice?.message?.content;
+
+  if (typeof content === "string") {
+    return content;
+  }
+
+  if (Array.isArray(content)) {
+    const text = content
+      .map((part) => (part.type === "text" || part.type === undefined ? part.text : undefined))
+      .filter((part): part is string => typeof part === "string")
+      .join("");
+    return text || null;
+  }
+
+  return null;
+};
+
+export const requestItemMetadataProposal = async ({
+  apiKey,
+  prompt,
+  photoUrls,
+  fetchImpl = fetch,
+}: {
+  apiKey: string;
+  prompt: string;
+  photoUrls: string[];
+  fetchImpl?: typeof fetch;
+}): Promise<ItemMetadataProposal> => {
+  let lastContent: string | null = null;
+  let lastParseError: unknown = null;
+  let lastFinishReason: string | null = null;
+
+  for (const maxTokens of METADATA_REQUEST_TOKEN_BUDGETS) {
+    const response = await fetchImpl("https://openrouter.ai/api/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        "Authorization": `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+        "HTTP-Referer": "https://stuff-manager.app",
+        "X-Title": "Stuff Manager",
+      },
+      body: JSON.stringify(buildOpenRouterMetadataRequest(prompt, photoUrls, maxTokens)),
+    });
+
+    if (!response.ok) {
+      const errorText = await response.text();
+      throw new Error(`OpenRouter API error: ${response.status} ${errorText}`);
+    }
+
+    const data = (await response.json()) as OpenRouterResponseBody;
+    const choice = data.choices?.[0];
+    const content = getOpenRouterMessageContent(choice);
+    lastContent = content;
+    lastFinishReason = choice?.finish_reason ?? null;
+
+    if (!content) {
+      throw new Error("No response from LLM");
+    }
+
+    try {
+      return parseItemMetadataProposal(content);
+    } catch (parseError) {
+      lastParseError = parseError;
+    }
+  }
+
+  const finishReason = lastFinishReason ? ` (finish_reason: ${lastFinishReason})` : "";
+  throw new Error(`Failed to parse LLM response${finishReason}: ${lastContent ?? ""}`, {
+    cause: lastParseError,
+  });
+};
 
 export const proposeItemMetadata = action({
   args: {
@@ -179,34 +271,11 @@ export const proposeItemMetadata = action({
       throw new Error("OPENROUTER_API_KEY environment variable not set");
     }
 
-    const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        "Authorization": `Bearer ${apiKey}`,
-        "Content-Type": "application/json",
-        "HTTP-Referer": "https://stuff-manager.app",
-        "X-Title": "Stuff Manager",
-      },
-      body: JSON.stringify(buildOpenRouterMetadataRequest(args.prompt, args.photoUrls)),
+    return await requestItemMetadataProposal({
+      apiKey,
+      prompt: args.prompt,
+      photoUrls: args.photoUrls,
     });
-
-    if (!response.ok) {
-      const errorText = await response.text();
-      throw new Error(`OpenRouter API error: ${response.status} ${errorText}`);
-    }
-
-    const data = await response.json();
-    const content = data.choices[0]?.message?.content;
-
-    if (!content) {
-      throw new Error("No response from LLM");
-    }
-
-    try {
-      return parseItemMetadataProposal(content);
-    } catch (parseError) {
-      throw new Error(`Failed to parse LLM response: ${content}`, { cause: parseError });
-    }
   },
 });
 
