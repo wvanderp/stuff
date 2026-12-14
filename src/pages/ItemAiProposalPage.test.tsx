@@ -143,6 +143,40 @@ describe('ItemAiProposalPage', () => {
     })
   })
 
+  it('keeps the submitted photos above the suggestions when the item photos change', async () => {
+    const user = userEvent.setup()
+    const page = () => (
+      <MemoryRouter>
+        <ItemAiProposalPage />
+      </MemoryRouter>
+    )
+    const { rerender } = render(page())
+
+    const expectSubmittedPhotos = (gallery: HTMLElement) => {
+      const links = within(gallery).getAllByRole('link')
+      expect(links).toHaveLength(2)
+      expect(links[0]).toHaveAttribute('href', 'https://example.com/photo-1.jpg')
+      expect(links[0]).toHaveAttribute('target', '_blank')
+      expect(links[1]).toHaveAttribute('href', 'https://example.com/photo-3.jpg')
+    }
+
+    expectSubmittedPhotos(screen.getByRole('region', { name: 'Item photos' }))
+
+    await user.click(screen.getByRole('button', { name: /send to ai/i }))
+    const title = await screen.findByRole('heading', { name: 'Title' })
+
+    mockedUseQuery.mockImplementation(() => ({ ...item, photoUrls: [] }))
+    rerender(page())
+
+    const gallery = screen.getByRole('region', { name: 'Photos used for these suggestions' })
+    expect(screen.getByText('2 photos used for these suggestions.')).toBeInTheDocument()
+    expectSubmittedPhotos(gallery)
+    expect(gallery.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+
+    await user.click(screen.getByRole('button', { name: /send to ai/i }))
+    await waitFor(() => expect(screen.queryByRole('region')).not.toBeInTheDocument())
+  })
+
   it('returns to the item details page', async () => {
     const user = userEvent.setup()
 

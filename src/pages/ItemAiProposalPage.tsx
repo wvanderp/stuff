@@ -9,6 +9,7 @@ type Proposal = {
   description: string
   tags: string[]
   identifiers: string[]
+  photoUrls: string[]
 }
 
 type ProposalField = 'title' | 'description' | 'tags' | 'identifiers'
@@ -130,6 +131,8 @@ export default function ItemAiProposalPage() {
     () => item?.photoUrls.map((photo) => photo.url).filter((url): url is string => Boolean(url)) ?? [],
     [item?.photoUrls],
   )
+  const galleryPhotoUrls = proposal?.photoUrls ?? photoUrls
+  const photoCount = galleryPhotoUrls.length
 
   if (item === undefined) {
     return (
@@ -161,7 +164,7 @@ export default function ItemAiProposalPage() {
         }),
         photoUrls,
       })
-      setProposal(nextProposal)
+      setProposal({ ...nextProposal, photoUrls })
       setAppliedFields(new Set())
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to generate suggestions')
@@ -202,8 +205,28 @@ export default function ItemAiProposalPage() {
       <div className="mb-6">
         <h1 className="text-3xl font-bold">AI suggestions</h1>
         <p className="mt-2 text-sm text-gray-400">
-          {photoUrls.length === 1 ? '1 photo will be sent.' : `${photoUrls.length} photos will be sent.`}
+          {photoCount} {photoCount === 1 ? 'photo' : 'photos'}{' '}
+          {proposal ? 'used for these suggestions.' : 'will be sent.'}
         </p>
+        {photoCount > 0 && (
+          <section aria-label={proposal ? 'Photos used for these suggestions' : 'Item photos'} className="mt-3">
+            <ul className="flex gap-2 overflow-x-auto px-1 pb-2 pt-1">
+              {galleryPhotoUrls.map((url, index) => (
+                <li key={`${url}-${index}`} className="shrink-0">
+                  <a
+                    href={url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={`Open photo ${index + 1} in a new tab`}
+                    className="block size-20 overflow-hidden rounded-lg border border-gray-700 bg-gray-900 hover:border-blue-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-400"
+                  >
+                    <img src={url} alt="" loading="lazy" className="size-full object-contain" />
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
       </div>
 
       {error && <div className="mb-4 rounded-lg border border-red-800 bg-red-950 p-3 text-red-200">{error}</div>}
