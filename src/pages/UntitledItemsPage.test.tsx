@@ -18,6 +18,8 @@ vi.mock('react-router-dom', async () => {
 })
 
 vi.mock('convex/react', () => ({
+  useAction: vi.fn(),
+  useConvex: vi.fn(),
   usePaginatedQuery: vi.fn(),
   useQuery: vi.fn(),
 }))
@@ -29,6 +31,9 @@ vi.mock('../../convex/_generated/api', () => ({
     },
     boxes: {
       get: 'boxes.get',
+    },
+    llm: {
+      labelUntitledItem: 'llm.labelUntitledItem',
     },
   },
 }))

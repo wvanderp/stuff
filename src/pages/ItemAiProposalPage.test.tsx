@@ -69,6 +69,7 @@ describe('ItemAiProposalPage', () => {
     updateItem.mockReset()
     updateItem.mockResolvedValue(null)
     proposeItemMetadata.mockResolvedValue({
+      model: 'google/provider-reported-model',
       title: 'Brother Label Maker',
       description: 'A compact Brother label maker for office labels.',
       tags: ['office', 'label maker', 'brother'],
@@ -98,6 +99,7 @@ describe('ItemAiProposalPage', () => {
     )
 
     expect(screen.getByText('2 photos will be sent.')).toBeInTheDocument()
+    expect(screen.getByText('AI model: google/gemini-3.8-flash')).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: /send to ai/i }))
 
@@ -110,6 +112,7 @@ describe('ItemAiProposalPage', () => {
     expect(proposeItemMetadata.mock.calls[0][0].prompt).toContain('tags: office, thermal labels')
     expect(proposeItemMetadata.mock.calls[0][0].prompt).toContain('identifiers: ITEM-001, ARCHIVE-42')
     expect(screen.getByText('Brother Label Maker')).toBeInTheDocument()
+    expect(screen.getByText('Model used: google/provider-reported-model')).toBeInTheDocument()
     expect(screen.getByText('PT-H110')).toBeInTheDocument()
   })
 

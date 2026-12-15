@@ -103,6 +103,7 @@ describe("requestItemMetadataProposal", () => {
       .mockResolvedValueOnce(
         new Response(
           JSON.stringify({
+            model: "google/first-attempt",
             choices: [
               {
                 finish_reason: "length",
@@ -120,6 +121,7 @@ describe("requestItemMetadataProposal", () => {
       .mockResolvedValueOnce(
         new Response(
           JSON.stringify({
+            model: "google/model-that-served-the-retry",
             choices: [
               {
                 finish_reason: "stop",
@@ -150,6 +152,7 @@ describe("requestItemMetadataProposal", () => {
       description: "A smart wireless dimmer switch.",
       tags: ["ikea", "tradfri", "smart home"],
       identifiers: ["704.085.95"],
+      model: "google/model-that-served-the-retry",
     });
 
     expect(fetchImpl).toHaveBeenCalledTimes(2);

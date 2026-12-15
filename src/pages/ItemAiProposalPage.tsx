@@ -1,10 +1,13 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { useAction, useMutation, useQuery } from 'convex/react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { api } from '../../convex/_generated/api'
 import type { Id } from '../../convex/_generated/dataModel'
 
+import { ITEM_LABELING_MODEL, itemLabelingInput } from '../../convex/model/itemLabeling'
+
 type Proposal = {
+  model: string | null
   title: string
   description: string
   tags: string[]
@@ -13,8 +16,6 @@ type Proposal = {
 }
 
 type ProposalField = 'title' | 'description' | 'tags' | 'identifiers'
-
-const formatList = (values: string[]) => (values.length === 0 ? 'None' : values.join(', '))
 
 const appendUniqueListValues = (current: string[], proposed: string[]) => {
   const values = current.map((entry) => entry.trim()).filter(Boolean)
@@ -30,34 +31,6 @@ const appendUniqueListValues = (current: string[], proposed: string[]) => {
 
   return values
 }
-
-const buildPrompt = ({
-  title,
-  description,
-  tags,
-  identifiers,
-}: {
-  title: string
-  description: string
-  tags: string[]
-  identifiers: string[]
-}) => `You are helping catalog a physical inventory item from its photos and current stored values.
-
-Current values:
-- title: ${title || '(empty)'}
-- description: ${description || '(empty)'}
-- tags: ${formatList(tags)}
-- identifiers: ${formatList(identifiers)}
-
-Use every provided photo and the current values to propose better metadata. Preserve useful existing values when they are already correct. Only propose identifiers that are visible in the photos or strongly implied by the current values, such as barcodes, serial numbers, model numbers, SKUs, or product codes.
-
-Return ONLY valid JSON in this exact shape:
-{
-  "title": "short descriptive title",
-  "description": "one or two practical sentences",
-  "tags": ["searchable", "lowercase", "tags"],
-  "identifiers": ["visible-or-existing-code"]
-}`
 
 function ProposalSection({
   label,
@@ -127,13 +100,6 @@ export default function ItemAiProposalPage() {
   const [error, setError] = useState<string | null>(null)
   const [isGenerating, setIsGenerating] = useState(false)
 
-  const photoUrls = useMemo(
-    () => item?.photoUrls.map((photo) => photo.url).filter((url): url is string => Boolean(url)) ?? [],
-    [item?.photoUrls],
-  )
-  const galleryPhotoUrls = proposal?.photoUrls ?? photoUrls
-  const photoCount = galleryPhotoUrls.length
-
   if (item === undefined) {
     return (
       <div className="mx-auto max-w-3xl px-4 py-6">
@@ -150,21 +116,17 @@ export default function ItemAiProposalPage() {
     )
   }
 
+  const input = itemLabelingInput(item)
+  const galleryPhotoUrls = proposal?.photoUrls ?? input.photoUrls
+  const photoCount = galleryPhotoUrls.length
+
   const generateProposal = async () => {
     setError(null)
     setIsGenerating(true)
 
     try {
-      const nextProposal = await proposeItemMetadata({
-        prompt: buildPrompt({
-          title: item.title,
-          description: item.description,
-          tags: item.keywords,
-          identifiers: item.identifiers,
-        }),
-        photoUrls,
-      })
-      setProposal({ ...nextProposal, photoUrls })
+      const nextProposal = await proposeItemMetadata(input)
+      setProposal({ ...nextProposal, photoUrls: input.photoUrls })
       setAppliedFields(new Set())
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to generate suggestions')
@@ -207,6 +169,9 @@ export default function ItemAiProposalPage() {
         <p className="mt-2 text-sm text-gray-400">
           {photoCount} {photoCount === 1 ? 'photo' : 'photos'}{' '}
           {proposal ? 'used for these suggestions.' : 'will be sent.'}
+        </p>
+        <p className="mt-1 break-all text-sm text-gray-400">
+          {proposal?.model ? 'Model used' : 'AI model'}: {proposal?.model ?? ITEM_LABELING_MODEL}
         </p>
         {photoCount > 0 && (
           <section aria-label={proposal ? 'Photos used for these suggestions' : 'Item photos'} className="mt-3">

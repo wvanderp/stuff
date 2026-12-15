@@ -1,5 +1,6 @@
 import { v } from "convex/values";
-import { mutation, query } from "./_generated/server";
+import { internalMutation, internalQuery, mutation, query } from "./_generated/server";
+import type { Doc, Id } from "./_generated/dataModel";
 import { paginationOptsValidator } from "convex/server";
 import { withItemPhotoUrls } from "./model/photos";
 
@@ -52,6 +53,37 @@ export const get = query({
   handler: async (ctx, args) => {
     const item = await ctx.db.get(args.id);
     return item === null ? null : await withItemPhotoUrls(ctx, item);
+  },
+});
+
+const untitledItemArgs = { id: v.id("items"), boxId: v.optional(v.id("boxes")) };
+
+function isUntitledInScope(
+  item: Doc<"items"> | null,
+  boxId?: Id<"boxes">,
+): item is Doc<"items"> {
+  return item !== null && item.archivedAt === null && item.title === ""
+    && (boxId === undefined || item.boxId === boxId);
+}
+
+export const getUntitledForLabeling = internalQuery({
+  args: untitledItemArgs,
+  handler: async (ctx, { id, boxId }) => {
+    const item = await ctx.db.get(id);
+    return isUntitledInScope(item, boxId) ? await withItemPhotoUrls(ctx, item) : null;
+  },
+});
+
+export const saveTitleIfUntitled = internalMutation({
+  args: { ...untitledItemArgs, title: v.string() },
+  handler: async (ctx, { id, boxId, title }) => {
+    const item = await ctx.db.get(id);
+    if (!isUntitledInScope(item, boxId)) return false;
+
+    const trimmedTitle = title.trim();
+    if (!trimmedTitle) throw new Error("Item title is required");
+    await ctx.db.patch(id, { title: trimmedTitle });
+    return true;
   },
 });
 

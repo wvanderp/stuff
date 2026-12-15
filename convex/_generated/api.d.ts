@@ -14,6 +14,7 @@ import type * as crons from "../crons.js";
 import type * as files from "../files.js";
 import type * as items from "../items.js";
 import type * as llm from "../llm.js";
+import type * as model_itemLabeling from "../model/itemLabeling.js";
 import type * as model_photos from "../model/photos.js";
 import type * as notes from "../notes.js";
 import type * as passkeyCleanup from "../passkeyCleanup.js";
@@ -33,6 +34,7 @@ declare const fullApi: ApiFromModules<{
   files: typeof files;
   items: typeof items;
   llm: typeof llm;
+  "model/itemLabeling": typeof model_itemLabeling;
   "model/photos": typeof model_photos;
   notes: typeof notes;
   passkeyCleanup: typeof passkeyCleanup;

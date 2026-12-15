@@ -5,6 +5,7 @@ import type { Id } from '../../convex/_generated/dataModel'
 import { QRCodeSVG } from 'qrcode.react'
 import ItemCard from '../components/ItemCard'
 import EditableText from '../components/EditableText'
+import BulkAiLabeling from '../components/BulkAiLabeling'
 
 export default function BoxDetailPage() {
   const { id } = useParams<{ id: string }>()
@@ -29,6 +30,8 @@ export default function BoxDetailPage() {
       </div>
     )
   }
+
+  const untitledIds = items.filter((item) => item.title === '').map((item) => item._id)
 
   return (
     <div className="max-w-4xl mx-auto px-4 py-6">
@@ -102,6 +105,12 @@ export default function BoxDetailPage() {
         <h2 className="text-xl font-semibold mb-4">
           Items in this box ({items.length})
         </h2>
+        <BulkAiLabeling
+          key={box._id}
+          boxId={box._id}
+          getItemIds={async () => untitledIds}
+          hasItems={untitledIds.length > 0}
+        />
         {items.length === 0 ? (
           <div className="text-center py-12 text-gray-500">
             This box is empty

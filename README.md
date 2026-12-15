@@ -9,7 +9,7 @@ A mobile-first web app to manage personal inventory using QR/barcode scanning an
 - 🔍 Full-text search across items and boxes (a matching box also returns everything inside it)
 - 🗂️ Box overview with one-tap copy of box identifiers
 - 📸 Photo management with hero image selection
-- 🤖 AI-powered metadata generation (OpenRouter GPT-4o)
+- 🤖 AI-powered metadata suggestions and bulk labeling for untitled items
 - 📷 QR code and barcode scanning
 - 🌙 Dark mode interface
 - 💾 Real-time sync with Convex backend
@@ -25,7 +25,7 @@ A mobile-first web app to manage personal inventory using QR/barcode scanning an
 - **Backend & DB**: Convex
 - **Barcode Scanning**: @zxing/browser
 - **QR Code Display**: qrcode.react
-- **LLM**: OpenRouter (gpt-4o)
+- **LLM**: Gemini 3.8 Flash via OpenRouter
 - **PWA**: Vite PWA plugin
 - **Testing**: Vitest + Testing Library
 - **Build**: Vite 8

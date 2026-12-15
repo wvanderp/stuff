@@ -26,12 +26,16 @@ vi.mock('react-router-dom', async () => {
 })
 
 vi.mock('convex/react', () => ({
+  useAction: vi.fn(),
   useMutation: vi.fn(),
   useQuery: vi.fn(),
 }))
 
 vi.mock('../../convex/_generated/api', () => ({
   api: {
+    llm: {
+      labelUntitledItem: 'llm.labelUntitledItem',
+    },
     boxes: {
       get: 'boxes.get',
       getItems: 'boxes.getItems',

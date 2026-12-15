@@ -1,6 +1,7 @@
 import { action } from "./_generated/server";
 import { v } from "convex/values";
-import { api } from "./_generated/api";
+import { api, internal } from "./_generated/api";
+import { ITEM_LABELING_MODEL, itemLabelingInput } from "./model/itemLabeling";
 
 type ItemMetadataProposal = {
   title: string;
@@ -8,6 +9,10 @@ type ItemMetadataProposal = {
   tags: string[];
   identifiers: string[];
 };
+
+type LabelResult =
+  | { status: "skipped" | "labeled"; model?: string | null }
+  | { status: "failed"; message: string; model?: string | null };
 
 type ChatMessageContent =
   | string
@@ -83,6 +88,7 @@ type OpenRouterChoice = {
 };
 
 type OpenRouterResponseBody = {
+  model?: string;
   choices?: OpenRouterChoice[];
 };
 
@@ -151,7 +157,7 @@ export const buildOpenRouterMetadataRequest = (
   photoUrls: string[],
   maxTokens: number = METADATA_REQUEST_TOKEN_BUDGETS[0],
 ): OpenRouterRequestBody => ({
-  model: "google/gemini-3.5-flash",
+  model: ITEM_LABELING_MODEL,
   messages: [
     {
       role: "system",
@@ -215,7 +221,7 @@ export const requestItemMetadataProposal = async ({
   prompt: string;
   photoUrls: string[];
   fetchImpl?: typeof fetch;
-}): Promise<ItemMetadataProposal> => {
+}): Promise<ItemMetadataProposal & { model: string | null }> => {
   let lastContent: string | null = null;
   let lastParseError: unknown = null;
   let lastFinishReason: string | null = null;
@@ -248,7 +254,10 @@ export const requestItemMetadataProposal = async ({
     }
 
     try {
-      return parseItemMetadataProposal(content);
+      return {
+        ...parseItemMetadataProposal(content),
+        model: data.model?.trim() || null,
+      };
     } catch (parseError) {
       lastParseError = parseError;
     }
@@ -260,22 +269,44 @@ export const requestItemMetadataProposal = async ({
   });
 };
 
+function proposeMetadata(input: { prompt: string; photoUrls: string[] }) {
+  const apiKey = process.env.OPENROUTER_API_KEY;
+  if (!apiKey) {
+    throw new Error("OPENROUTER_API_KEY environment variable not set");
+  }
+  return requestItemMetadataProposal({ apiKey, ...input });
+}
+
 export const proposeItemMetadata = action({
   args: {
     prompt: v.string(),
     photoUrls: v.array(v.string()),
   },
-  handler: async (_ctx, args) => {
-    const apiKey = process.env.OPENROUTER_API_KEY as string;
-    if (!apiKey) {
-      throw new Error("OPENROUTER_API_KEY environment variable not set");
+  handler: async (_ctx, args) => await proposeMetadata(args),
+});
+
+export const labelUntitledItem = action({
+  args: { id: v.id("items"), boxId: v.optional(v.id("boxes")) },
+  handler: async (ctx, args): Promise<LabelResult> => {
+    const item = await ctx.runQuery(internal.items.getUntitledForLabeling, args);
+    if (item === null) return { status: "skipped" };
+
+    const input = itemLabelingInput(item);
+    if (
+      input.photoUrls.length === 0 &&
+      ![item.description, ...item.keywords, ...item.identifiers].some((value) => value.trim())
+    ) {
+      return { status: "failed", message: "Add a photo or item details before retrying." };
     }
 
-    return await requestItemMetadataProposal({
-      apiKey,
-      prompt: args.prompt,
-      photoUrls: args.photoUrls,
-    });
+    const proposal = await proposeMetadata(input);
+    const title = proposal.title.trim();
+    if (!title) {
+      return { status: "failed", message: "AI returned an empty title.", model: proposal.model };
+    }
+
+    const saved = await ctx.runMutation(internal.items.saveTitleIfUntitled, { ...args, title });
+    return { status: saved ? "labeled" : "skipped", model: proposal.model };
   },
 });
 
